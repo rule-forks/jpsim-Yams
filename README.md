@@ -1,213 +1,56 @@
-# Yams
+# jpsim-Yams
 
-![Yams](https://raw.githubusercontent.com/jpsim/Yams/main/yams.jpg)
+Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
 
-A sweet and swifty [YAML](http://yaml.org/) parser built on
-[LibYAML](https://github.com/yaml/libyaml).
+A fork of `jpsim/Yams`. Not affiliated with `jpsim`.
 
-[![SwiftPM](https://github.com/jpsim/Yams/workflows/SwiftPM/badge.svg)](https://github.com/jpsim/Yams/actions?query=workflow%3ASwiftPM)
-[![xcodebuild](https://github.com/jpsim/Yams/workflows/xcodebuild/badge.svg)](https://github.com/jpsim/Yams/actions?query=workflow%3Axcodebuild)
-[![Nightly](https://github.com/jpsim/Yams/workflows/Nightly/badge.svg)](https://github.com/jpsim/Yams/actions?query=workflow%3ANightly)
-[![codecov](https://codecov.io/gh/jpsim/Yams/branch/main/graph/badge.svg)](https://codecov.io/gh/jpsim/Yams)
+The API of [Yams](https://github.com/jpsim/Yams) 6.4.1, over rule.codes and without C code.
 
-## Installation
+Code that is written against Yams builds against this package when its manifest changes the lines below. The module is still `Yams`, and Yams' own tests pass against it.
 
-Building Yams requires Xcode 14.0+ or a Swift 5.7+ toolchain with the
-Swift Package Manager or CMake and Ninja.
-
-### CMake
-
-CMake 3.17.2 or newer is required, along with Ninja 1.9.0 or newer.
-
-When building for non-Apple platforms:
-
-```
-cmake -B /path/to/build -G Ninja -S /path/to/yams -DCMAKE_BUILD_TYPE=Release -DFoundation_DIR=/path/to/foundation/build/cmake/modules
-cmake --build /path/to/build
-```
-
-To build for Apple platforms (macOS, iOS, tvOS, watchOS), there is no
-need to separately build Foundation because it is included as part of
-the SDK:
-
-```
-cmake -B /path/to/build -G Ninja -S /path/to/yams -DCMAKE_BUILD_TYPE=Release
-cmake --build /path/to/build
-```
-
-### Swift Package Manager
-
-Add `.package(url: "https://github.com/jpsim/Yams.git", from: "6.4.1")` to your
-`Package.swift` file's `dependencies`.
-
-### Bazel
-
-Yams is in the [Bazel Central Registry](https://registry.bazel.build/modules/yams)
-and requires Bazel 8 or later. Add this to your `MODULE.bazel` file:
-
-```starlark
-bazel_dep(name = "yams", version = "6.4.1")
-```
-
-## Usage
-
-Yams has three groups of conversion APIs:
-one for use with [`Codable` types](#codable-types),
-another for [Swift Standard Library types](#swift-standard-library-types),
-and a third one for a [Yams-native](#yamsnode) representation.
-
-#### `Codable` types
-
-- Codable is an [encoding & decoding strategy introduced in Swift 4][Codable]
-  enabling easy conversion between YAML and other Encoders like
-  [JSONEncoder][JSONEncoder] and [PropertyListEncoder][PropertyListEncoder].
-- Lowest computational overhead, equivalent to `Yams.Node`.
-- **Encoding: `YAMLEncoder.encode(_:)`**
-  Produces a YAML `String` from an instance of type conforming to `Encodable`.
-- **Decoding: `YAMLDecoder.decode(_:from:)`**
-  Decodes an instance of type conforming to `Decodable` from YAML `String` or
-  `Data`.
+| Yams' name | What gives it here |
+|---|---|
+| Reading text: `Parser`, `load`, `compose`, `YAMLDecoder` | [yaml](https://github.com/rule-codes/yaml), rule.codes' reader of YAML 1.2.2, in place of the C library libyaml. This package turns its events into Yams' nodes, and its faults into libyaml's messages |
+| Writing text: `Emitter`, `serialize`, `dump`, `YAMLEncoder` | libyaml's layout, written again in Swift: where a line breaks and which quotes a text takes are libyaml's own choices, and files written before stay the same |
+| `Node`, `Tag`, `Resolver`, `Constructor`, anchors and `Codable` | Yams' code: its loose tree and the rules of YAML 1.1, such as `yes` for true |
 
 ```swift
-import Foundation
-import Yams
+// Yams' package
+.package(url: "https://github.com/jpsim/Yams.git", from: "6.4.1")
+.product(name: "Yams", package: "Yams")
 
-struct S: Codable {
-    var p: String
-}
-
-let s = S(p: "test")
-let encoder = YAMLEncoder()
-let encodedYAML = try encoder.encode(s)
-encodedYAML == """
-p: test
-
-"""
-let decoder = YAMLDecoder()
-let decoded = try decoder.decode(S.self, from: encodedYAML)
-s.p == decoded.p
+// This fork
+.package(url: "https://github.com/rule-forks/jpsim-Yams", branch: "main")
+.product(name: "Yams", package: "jpsim-Yams")
 ```
 
-#### Swift Standard Library types
-
-- The type of Swift Standard Library is inferred from the contents of the
-  internal `Yams.Node` representation by matching regular expressions.
-- This method has the largest computational overhead When decoding YAML, because
-  the type inference of all objects is done up-front.
-- It may be easier to use in such a way as to handle objects created from
-  `JSONSerialization` or if the input is already standard library types
-  (`Any`, `Dictionary`, `Array`, etc.).
-- **Encoding: `Yams.dump(object:)`**
-  Produces a YAML `String` from an instance of Swift Standard Library types.
-- **Decoding: `Yams.load(yaml:)`**
-  Produces an instance of Swift Standard Library types as `Any` from YAML
-  `String`.
+On Apple platforms the manifest also declares at least version 27 for each platform it builds for, because this package does:
 
 ```swift
-// [String: Any]
-let dictionary: [String: Any] = ["key": "value"]
-let mapYAML: String = try Yams.dump(object: dictionary)
-mapYAML == """
-key: value
-
-"""
-let loadedDictionary = try Yams.load(yaml: mapYAML) as? [String: Any]
-
-// [Any]
-let array: [Int] = [1, 2, 3]
-let sequenceYAML: String = try Yams.dump(object: array)
-sequenceYAML == """
-- 1
-- 2
-- 3
-
-"""
-let loadedArray: [Int]? = try Yams.load(yaml: sequenceYAML) as? [Int]
-
-// Any
-let string = "string"
-let scalarYAML: String = try Yams.dump(object: string)
-scalarYAML == """
-string
-
-"""
-let loadedString: String? = try Yams.load(yaml: scalarYAML) as? String
+platforms: [.macOS("27.0"), .iOS("27.0")]
 ```
 
-#### `Yams.Node`
+SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. A target that takes Yams by the name `"Yams"` alone also changes to `.product(…)` as above.
 
-- Yams' native model representing [Nodes of YAML][Nodes Spec] which provides all
-  functions such as detection and customization of the YAML format.
-- Depending on how it is used, computational overhead can be minimized.
-- **Encoding: `Yams.serialize(node:)`**
-  Produces a YAML `String` from an instance of `Node`.
-- **Decoding `Yams.compose(yaml:)`**
-  Produces an instance of `Node` from YAML `String`.
+Where another dependency still takes the original, the root package also sets a mirror, with the original's URL exactly as that dependency writes it, `.git` included:
 
-```swift
-var map: Yams.Node = [
-    "array": [
-        1, 2, 3
-    ]
-]
-map.mapping?.style = .flow
-map["array"]?.sequence?.style = .flow
-let yaml = try Yams.serialize(node: map)
-yaml == """
-{array: [1, 2, 3]}
-
-"""
-let node = try Yams.compose(yaml: yaml)
-map == node
+```sh
+swift package config set-mirror --original https://github.com/jpsim/Yams.git --mirror https://github.com/rule-forks/jpsim-Yams
 ```
 
-#### NSMutable* compatibility
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
 
-Yams also supports deep conversion of YAML into `NSMutableDictionary` and `NSMutableArray`,
-which is useful when working with mutable Cocoa-style collections, such as NSMutableDictionary and NSMutableArray.
+## Where it reads otherwise
 
-To produce `NSMutable*` results, use a custom constructor:
+libyaml reads YAML 1.1, and rule.codes' yaml reads YAML 1.2.2. No test of Yams reaches these places:
 
-```swift
-let yaml = """
-names:
-  - Alice
-  - Bob
-"""
+- Text that YAML 1.2.2 allows and libyaml refuses is read here: a tab after an indicator, a mapping entry without a key, a colon at the start of a word between brackets, a key and its colon on two lines between brackets.
+- The characters U+0085, U+2028 and U+2029, written as themselves, are text here. libyaml ends a line at them.
+- Between brackets, `?a` is a text here and a key in libyaml, and a lone `-` is refused here. A directive that follows a document without `...` is refused here, and so is a block scalar without text whose blank lines are deeper than the comment after it.
+- In a file with more than one fault, or an unusual one, the message can name another fault or another place than libyaml's.
 
-let constructor = Constructor(Constructor.defaultScalarMap,
-                              Constructor.nsMutableMappingMap,
-                              Constructor.nsMutableSequenceMap)
-
-let result = try Yams.load(yaml: yaml, .default, constructor) as? NSMutableDictionary
-let names = result?["names"] as? NSMutableArray
-print(names ?? "No data") // -> (Alice, Bob)
-```
-
-#### Integrating with [Combine](https://developer.apple.com/documentation/combine)
-
-When Apple's Combine framework is available, `YAMLDecoder` conforms to the
-`TopLevelDecoder` protocol, which allows it to be used with the
-`decode(type:decoder:)` operator:
-
-```swift
-import Combine
-import Foundation
-import Yams
-
-func fetchBook(from url: URL) -> AnyPublisher<Book, Error> {
-    URLSession.shared.dataTaskPublisher(for: url)
-        .map(\.data)
-        .decode(type: Book.self, decoder: YAMLDecoder())
-        .eraseToAnyPublisher()
-}
-```
+No rule.codes package depends on this one.
 
 ## License
 
-Both Yams and libYAML are MIT licensed.
-
-[Codable]: https://developer.apple.com/documentation/foundation/archives_and_serialization/encoding_and_decoding_custom_types
-[JSONEncoder]: https://developer.apple.com/documentation/foundation/jsonencoder
-[PropertyListEncoder]: https://developer.apple.com/documentation/foundation/propertylistencoder
-[Nodes Spec]: http://www.yaml.org/spec/1.2/spec.html#id2764044
+This package's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. The names, tests and code of Yams are JP Simard's, under the MIT licence in `LICENSE-MIT`. The layout and the messages of libyaml are Ingy döt Net's and Kirill Simonov's, under the MIT licence in `LICENSE-MIT-LIBYAML`. Each file that comes from either keeps its notice.
