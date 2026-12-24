@@ -103,7 +103,7 @@ extension Date: ScalarRepresentable {
         guard millisecond != 0 else { return iso8601Formatter.string(from: self) }
 
         let dateWithoutMillisecond = Date(timeIntervalSinceReferenceDate: integral)
-        return iso8601WithoutZFormatter.string(from: dateWithoutMillisecond) + String(format: ".%03d", millisecond).trimmingCharacters(in: characterSetZero) + "Z"
+        return iso8601WithoutZFormatter.string(from: dateWithoutMillisecond) + millisecond.fraction(digits: 3) + "Z"
     }
 
     private var iso8601StringWithFullNanosecond: String {
@@ -111,7 +111,15 @@ extension Date: ScalarRepresentable {
         guard nanosecond != 0 else { return iso8601Formatter.string(from: self) }
 
         let dateWithoutNanosecond = Date(timeIntervalSinceReferenceDate: integral)
-        return iso8601WithoutZFormatter.string(from: dateWithoutNanosecond) + String(format: ".%09d", nanosecond).trimmingCharacters(in: characterSetZero) + "Z"
+        return iso8601WithoutZFormatter.string(from: dateWithoutNanosecond) + nanosecond.fraction(digits: 9) + "Z"
+    }
+}
+
+extension Int {
+    fileprivate func fraction(digits: Int) -> String {
+        let text = String(self)
+        let padded = "." + String(repeating: "0", count: Swift.max(0, digits - text.count)) + text
+        return padded.trimmingCharacters(in: characterSetZero)
     }
 }
 
@@ -288,7 +296,11 @@ extension Float: YAMLEncodable {
 
 extension FloatingPoint where Self: CVarArg & LosslessStringConvertible {
     fileprivate var formattedStringForCodable: String {
-        let string = String(format: "%.*g", DBL_DECIMAL_DIG, self)
+        #if canImport(Darwin)
+            let string = unsafe String(format: "%.*g", DBL_DECIMAL_DIG, self)
+        #else
+            let string = String(format: "%.*g", DBL_DECIMAL_DIG, self)
+        #endif
         guard !string.lazy.suffix(5).contains("e") else { return string }
 
         let formatted = doubleFormatter.string(for: self).certain.replacingOccurrences(of: "+-", with: "-")

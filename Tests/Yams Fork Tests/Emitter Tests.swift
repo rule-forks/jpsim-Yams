@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import Yams
 
@@ -12,6 +13,13 @@ import Yams
     @Test func `long key takes a question mark`() throws {
         let key = String(repeating: "a", count: 129)
         #expect(try serialize(node: [Node(key): "b"]) == "? \(key)\n: b\n")
+    }
+
+    @Test func `a fraction of a second keeps its leading zeros and drops its trailing ones`() throws {
+        let node = try Node(Date(timeIntervalSinceReferenceDate: 0.0625))
+        #expect(node.string == "2001-01-01T00:00:00.063Z")
+        #expect(try YAMLEncoder().encode(Date(timeIntervalSinceReferenceDate: 0.0625)) == "2001-01-01T00:00:00.0625Z\n")
+        #expect(try YAMLEncoder().encode(Date(timeIntervalSinceReferenceDate: 0.5)) == "2001-01-01T00:00:00.5Z\n")
     }
 
     @Test func `canonical form names each tag`() throws {
