@@ -38,18 +38,15 @@ Where another dependency still takes the original, the root package also sets a 
 swift package config set-mirror --original https://github.com/jpsim/Yams.git --mirror https://github.com/rule-forks/jpsim-Yams
 ```
 
-Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27. No rule.codes package depends on this one.
 
-## Where it reads otherwise
+## What differs from Yams 6.4.1
 
-libyaml reads YAML 1.1, and rule.codes' yaml reads YAML 1.2.2. No test of Yams reaches these places:
-
-- Text that YAML 1.2.2 allows and libyaml refuses is read here: a tab after an indicator, a mapping entry without a key, a colon at the start of a word between brackets, a key and its colon on two lines between brackets.
+- missing `CYaml.*`: the C library libyaml, which Yams builds as a module of its own and never offered as a product, is not here. Code that writes `import CYaml` does not build.
+- Text that YAML 1.2.2 allows and libyaml refuses is read here: a tab after an indicator, a mapping entry without a key, a colon at the start of a word between brackets, a key and its colon on two lines between brackets. libyaml reads YAML 1.1, and rule.codes' yaml reads YAML 1.2.2.
 - The characters U+0085, U+2028 and U+2029, written as themselves, are text here. libyaml ends a line at them.
 - Between brackets, `?a` is a text here and a key in libyaml, and a lone `-` is refused here. A directive that follows a document without `...` is refused here, and so is a block scalar without text whose blank lines are deeper than the comment after it.
-- In a file with more than one fault, or an unusual one, the message can name another fault or another place than libyaml's.
-
-No rule.codes package depends on this one.
+- In a file with more than one fault, or an unusual one, the message can name another fault or another place than libyaml's. No test of Yams reaches this difference or the ones above.
 
 ## License
 

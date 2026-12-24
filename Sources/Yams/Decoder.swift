@@ -463,7 +463,7 @@ extension Decoder {
 }
 
 #if canImport(Combine)
-    import protocol Combine.TopLevelDecoder
+    public import protocol Combine.TopLevelDecoder
 
     extension YAMLDecoder: TopLevelDecoder {
         public typealias Input = Data
