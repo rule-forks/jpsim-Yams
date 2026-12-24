@@ -87,7 +87,7 @@ extension Bool: ScalarConstructible {
             return nil
         }
         switch scalar.string.lowercased() {
-        case "true", "yes", "on":
+        case "true", "yes":
             return true
 
         case "false", "no", "off":
