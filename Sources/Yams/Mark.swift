@@ -16,7 +16,7 @@ extension Mark: CustomStringConvertible {
 }
 
 extension Mark {
-    public func snippet(from yaml: String) -> String {
+    func snippet(from yaml: String) -> String {
         let contents = yaml.substring(at: line - 1)
         let columnInUTF16 = contents.scalars.prefix(max(column - 1, 0)).reduce(into: 0) { $0 += UTF16.width($1) }
         return contents.endingWithNewLine + String(repeating: " ", count: columnInUTF16) + "^"
