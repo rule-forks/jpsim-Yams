@@ -7,7 +7,6 @@
 //
 
 public import Foundation
-internal import Product_Macro
 
 public func dump<Objects>(
     objects: Objects,
@@ -164,7 +163,6 @@ public final class Emitter {
 
     public internal(set) var data = Data()
 
-    @Memberwise
     public struct Options {
         public var canonical: Bool = false
         public var indent: Int = 0
@@ -185,6 +183,36 @@ public final class Emitter {
         public var newLineScalarStyle: Node.Scalar.Style = .any
 
         public var redundancyAliasingStrategy: (any RedundancyAliasingStrategy)?
+
+        public init(
+            canonical: Bool = false,
+            indent: Int = 0,
+            width: Int = 0,
+            allowUnicode: Bool = false,
+            lineBreak: Emitter.LineBreak = .ln,
+            explicitStart: Bool = false,
+            explicitEnd: Bool = false,
+            version: (major: Int, minor: Int)? = nil,
+            sortKeys: Bool = false,
+            sequenceStyle: Node.Sequence.Style = .any,
+            mappingStyle: Node.Mapping.Style = .any,
+            newLineScalarStyle: Node.Scalar.Style = .any,
+            redundancyAliasingStrategy: (any RedundancyAliasingStrategy)? = nil
+        ) {
+            self.canonical = canonical
+            self.indent = indent
+            self.width = width
+            self.allowUnicode = allowUnicode
+            self.lineBreak = lineBreak
+            self.explicitStart = explicitStart
+            self.explicitEnd = explicitEnd
+            self.version = version
+            self.sortKeys = sortKeys
+            self.sequenceStyle = sequenceStyle
+            self.mappingStyle = mappingStyle
+            self.newLineScalarStyle = newLineScalarStyle
+            self.redundancyAliasingStrategy = redundancyAliasingStrategy
+        }
     }
 
     public var options: Options {
