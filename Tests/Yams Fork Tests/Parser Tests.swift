@@ -49,7 +49,51 @@ import Yams
         #expect(throws: YamlError.self) { try parser.nextRoot() }
     }
 
+    @Test(
+        arguments: [
+            ("[{},&a]", "1:5"),
+            ("['''',&a]", "1:7"),
+            ("[[a],!!null ]", "1:6"),
+        ]
+    ) func `mark of an empty value between brackets is that of its anchor or tag`(_ yaml: String, _ mark: String) throws {
+        #expect(try compose(yaml: yaml)?.sequence?.last?.mark?.description == mark)
+    }
+
+    @Test func `mark of a value left out after a key that ends in a hyphen is that of the next key`() throws {
+        #expect(try compose(yaml: "? a-\nb: 1\n")?.mapping?.first?.value.mark?.description == "2:1")
+    }
+
+    @Test func `a plain text with a lone exclamation mark is decoded by its content`() throws {
+        #expect(try YAMLDecoder().decode([Bool].self, from: "- ! yes\n") == [true])
+        #expect(try compose(yaml: "! yes")?.any as? String == "yes")
+    }
+
+    @Test(arguments: ["|\n# note\n", "--- |\n\n# note\n--- b\n"]) func `a comment may follow a block text without text`(_ yaml: String) throws {
+        let parser = try Parser(yaml: yaml)
+        #expect(try parser.nextRoot()?.string == "")
+        #expect(try parser.nextRoot()?.string == (yaml.contains("b") ? "b" : nil))
+    }
+
+    @Test(
+        arguments: [
+            (" a: 1\nb: 2\n", 1), ("!a !b c\n", 1), ("&a,b\n", 1), ("[a] b\n", 1), ("|\n...]\n", 1), ("'a' !!\n", 0), ("[a] b: c\n", 0),
+            (">\n'b\n", 0), ("--- [a] b: c\n", 1),
+        ]
+    ) func `a document before a fault is given as the original gives it`(_ yaml: String, _ count: Int) throws {
+        let parser = try Parser(yaml: yaml)
+        for _ in 0..<count { #expect(try parser.nextRoot() != nil) }
+        #expect(throws: YamlError.self) { try parser.nextRoot() }
+    }
+
     static let faults: [(yaml: String, text: String)] = [
+        (
+            "%A b\r\n\r\n---\r\n",
+            "1:3: error: scanner: while scanning a directive in line 1, column 1\nfound unknown directive name"
+        ),
+        (
+            "'''a\n",
+            "2:1: error: scanner: while scanning a quoted scalar in line 1, column 1\nfound unexpected end of stream"
+        ),
         (
             "a: 1\n b: 2\n",
             "2:3: error: scanner: mapping values are not allowed in this context"

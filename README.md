@@ -43,10 +43,27 @@ Name the branch `main`: there are no version tags until rule.codes' packages hav
 ## What differs from Yams 6.4.1
 
 - missing `CYaml.*`: the C library libyaml, which Yams builds as a module of its own and never offered as a product, is not here. Code that writes `import CYaml` does not build.
-- Text that YAML 1.2.2 allows and libyaml refuses is read here: a tab after an indicator, a mapping entry without a key, a colon at the start of a word between brackets, a key and its colon on two lines between brackets. libyaml reads YAML 1.1, and rule.codes' yaml reads YAML 1.2.2.
-- The characters U+0085, U+2028 and U+2029, written as themselves, are text here. libyaml ends a line at them.
-- Between brackets, `?a` is a text here and a key in libyaml, and a lone `-` is refused here. A directive that follows a document without `...` is refused here, and so is a block scalar without text whose blank lines are deeper than the comment after it.
-- In a file with more than one fault, or an unusual one, the message can name another fault or another place than libyaml's. No test of Yams reaches this difference or the ones above.
+libyaml reads YAML 1.1, with rules of its own, and rule.codes' yaml reads YAML 1.2.2. Where the two standards or libyaml's own rules differ, this fork follows YAML 1.2.2. `rule codes fork input` gives both packages the same documents, made from a seed by `Tests/Same Input`, and finds these differences and no other:
+
+- input `a tab in place of a space`: read here, also in an empty line and as the first character of a block text. libyaml refuses a tab after an indicator.
+- input `an entry without a key`: read here, in block and in flow style. libyaml refuses it.
+- input `a colon beside a bracket`: between brackets a text may start with a colon, and a key may end directly before the bracket. libyaml refuses both.
+- input `a key on two lines between brackets`: read here. libyaml refuses it.
+- input `a document end without a document`: `...` with nothing before it is read here as no document. libyaml refuses it.
+- input `a document without a start after a document end`: read here. libyaml asks for `---`.
+- input `a tag directly before a bracket`: the tag of an empty value, as in `[!!str]`, is read here. libyaml refuses it.
+- input `a number sign inside a tag`: part of the tag here. libyaml refuses it.
+- input `an exclamation mark inside a tag`: refused here. libyaml takes it into the tag.
+- input `a line or paragraph separator`: the characters U+0085, U+2028 and U+2029, written as themselves, are text here. libyaml ends a line at them. A text that holds one is written here in double quotes with an escape, which both read back as the same text.
+- input `a byte-order mark`: at the start of a document it has no width here, so a block mapping after it is read; inside a document it is refused outside quotes. libyaml counts it as a column, and takes it into the text.
+- input `a comment directly after a directive`: refused here without a space before it. libyaml reads it.
+- input `a block text no deeper than its collection`: refused here, as in a `-` with `|` straight below it. libyaml reads it.
+- input `a question mark between brackets`: `?a` is a text here and a key in libyaml.
+- input `a lone hyphen between brackets`: refused here. libyaml reads it as a text.
+- input `a directive after a document that has no end`: refused here without `...` before it. libyaml reads it.
+- input `a blank line in a block text without text`: refused here where the line is deeper than the comment after it. libyaml reads an empty text.
+- input `another message`: in a file with more than one fault, or an unusual one, the message can name another fault or another place than libyaml's.
+- input `another result before a refusal`: such a file can give a document more, or one fewer, before the error than libyaml does.
 
 ## License
 

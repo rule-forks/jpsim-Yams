@@ -16,6 +16,22 @@ extension Parser.Source {
         Fault(source: self, error: error, events: events, root: root).yamlError
     }
 
+    func isOutside(_ octet: Int, of root: Event?) -> Bool {
+        root.map { mark(at: octet).column < mark(at: $0.octet).column } ?? false
+    }
+
+    func documentError(at octet: Int) -> YamlError {
+        parser(nil, 0, "did not find expected <document start>", mark(at: octet))
+    }
+
+    func keyError(of root: Event, before next: Event, at octet: Int) -> YamlError? {
+        let start = start(of: root, after: nil, inFlow: false).octet
+        let mark = mark(at: octet)
+        let lead = octets[..<start].reversed().prefix { !Self.isBreak($0) }
+        guard next.isBlockCollection, next.isMapping, lead.allSatisfy(Self.isBlank), self.mark(at: start).line == mark.line else { return nil }
+        return parser("while parsing a block mapping", start, "did not find expected key", mark)
+    }
+
     func isFinished(_ events: [Event], before error: YamlError) -> Bool {
         guard events.count > 1, !events[1].isBlockCollection,
             case .parser(nil, "did not find expected <document start>", _, _) = error
@@ -51,10 +67,10 @@ extension Parser.Source {
         var lines = [Int]()
         while line > 0 {
             var start = line - 1
+            if start > 0, octets[start] == 0x0A, octets[start - 1] == 0x0D { start -= 1 }
             while start > 0, !Self.isBreak(octets[start - 1]) { start -= 1 }
-            guard let first = octets[start..<line].first(where: { !Self.isSeparator($0) }),
-                first == UInt8(ascii: "%") || first == UInt8(ascii: "#")
-            else { break }
+            let first = octets[start..<line].first { !Self.isSeparator($0) }
+            guard first == nil || first == UInt8(ascii: "%") || first == UInt8(ascii: "#") else { break }
             if first == UInt8(ascii: "%") { lines.append(start) }
             line = start
         }
@@ -226,8 +242,10 @@ extension Parser.Source {
             if style == .singleQuoted || style == .doubleQuoted {
                 let quote = octets[index]
                 index += 1
-                while index < octets.count, octets[index] != quote {
-                    index += octets[index] == UInt8(ascii: "\\") && style == .doubleQuoted ? 2 : 1
+                while index < octets.count {
+                    let isPair = index + 1 < octets.count && octets[index] == quote && octets[index + 1] == quote
+                    if octets[index] == quote, style == .doubleQuoted || !isPair { break }
+                    index += isPair || octets[index] == UInt8(ascii: "\\") && style == .doubleQuoted ? 2 : 1
                 }
                 return min(index + 1, octets.count)
             }
@@ -245,7 +263,8 @@ extension Parser.Source {
             return position.octet + 1 + anchor.name.utf8.count
 
         case .sequenceStart(_, _, let style, let position), .mappingStart(_, _, let style, let position):
-            return position.octet + (style == .flow ? 1 : 0)
+            let isOpen = style == .flow && [UInt8(ascii: "["), UInt8(ascii: "{")].contains(octets[position.octet])
+            return position.octet + (isOpen ? 1 : 0)
 
         case .sequenceEnd(let position), .mappingEnd(let position):
             let isClosing =
@@ -394,8 +413,11 @@ extension Parser.Source.Fault {
     private var quotedError: YamlError? {
         let quote = octets[token]
         var index = token + 1
-        while index < octet, octets[index] != quote {
-            index += octets[index] == UInt8(ascii: "\\") && quote == UInt8(ascii: "\"") ? 2 : 1
+        while index < octet {
+            let isDouble = quote == UInt8(ascii: "\"")
+            let isPair = !isDouble && index + 1 < octet && octets[index] == quote && octets[index + 1] == quote
+            if octets[index] == quote, !isPair { break }
+            index += isPair || isDouble && octets[index] == UInt8(ascii: "\\") ? 2 : 1
         }
         guard index >= octet else { return nil }
         guard octet < octets.count else {
@@ -648,6 +670,20 @@ extension YAML.Serialization.Event {
         }
     }
 
+    var start: Int {
+        switch self {
+        case .scalar(_, _, _, _, let position), .alias(_, let position): return position.octet
+        default: return octet
+        }
+    }
+
+    var isNode: Bool {
+        switch self {
+        case .scalar, .alias, .sequenceStart, .mappingStart: return true
+        default: return false
+        }
+    }
+
     var isBlockCollection: Bool {
         switch self {
         case .sequenceStart(_, _, let style, _), .mappingStart(_, _, let style, _): return style == .block
@@ -657,7 +693,7 @@ extension YAML.Serialization.Event {
 }
 
 extension YAML.Parse.Error {
-    fileprivate var octet: Int? {
+    var octet: Int? {
         switch self {
         case .inputLimit, .eventLimit, .depthLimit, .scalarLimit:
             return nil

@@ -42,6 +42,14 @@ import Yams
         #expect(try serialize(node: nodes[0]) == "|+\n  a\n\n...\n")
     }
 
+    @Test(arguments: ["a\u{2028}", "\u{2029}b", "a\u{85}b"]) func `text with a line separator is read back as it was`(_ text: String) throws {
+        let encoder = YAMLEncoder()
+        encoder.options.allowUnicode = true
+        let yaml = try encoder.encode([text: [text]])
+        #expect(!yaml.unicodeScalars.contains { ["\u{85}", "\u{2028}", "\u{2029}"].contains($0) })
+        #expect(try YAMLDecoder().decode([String: [String]].self, from: yaml) == [text: [text]])
+    }
+
     @Test func `anchor with another character is refused`() {
         #expect(throws: YamlError.self) {
             let anchor: Anchor = "a.b"

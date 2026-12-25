@@ -8,9 +8,13 @@ extension Parser {
         let yaml: String
         let octets: [UInt8]
 
-        init(_ yaml: String) {
+        init(yaml: String, octets: [UInt8]) {
             self.yaml = yaml
-            octets = Array(yaml.utf8)
+            self.octets = octets
+        }
+
+        init(_ yaml: String) {
+            self.init(yaml: yaml, octets: Array(yaml.utf8))
         }
     }
 }
@@ -22,6 +26,14 @@ extension Parser.Source {
         var octet = 0
         var mark: Mark?
         var isNonSpecific = false
+    }
+
+    func rest(from octet: Int) -> (text: String, source: Self) {
+        func isKept(_ octet: UInt8) -> Bool { Self.isSeparator(octet) }
+        let end = octets[octet...]
+        let text = String(decoding: octets[..<octet].map { isKept($0) ? $0 : 0x20 } + end, as: UTF8.self)
+        let marked = octets[..<octet].map { isKept($0) || $0 & 0xC0 == 0x80 ? $0 : 0x20 } + end
+        return (text, Self(yaml: yaml, octets: marked))
     }
 
     var readerError: YamlError? {
@@ -60,18 +72,18 @@ extension Parser.Source {
             start.mark = mark(at: octet)
         } else if event.plainText?.isEmpty == true {
             let isSecond = previous?.plainText?.isEmpty == true && previous?.node?.position.octet == octet
-            start.mark = isInFlow ? nil : isSecond ? mark(ofTokenFrom: octet) : mark(ofEmptyAt: octet)
+            start.mark = isInFlow ? nil : isSecond ? mark(ofTokenFrom: octet) : mark(ofEmptyAt: octet, after: previous.map(end) ?? 0)
         }
         return start
     }
 
-    private func mark(ofEmptyAt octet: Int) -> Mark {
+    private func mark(ofEmptyAt octet: Int, after floor: Int) -> Mark {
         var end = octet
         while end > 0, Self.isBlank(octets[end - 1]) { end -= 1 }
         let isMarker =
             end >= 3 && octets[(end - 3)..<end].allSatisfy { $0 == UInt8(ascii: "-") }
             && (end == 3 || Self.isBreak(octets[end - 4]))
-        if end > 0, !isMarker, [UInt8(ascii: "-"), UInt8(ascii: ":"), UInt8(ascii: "?")].contains(octets[end - 1]) {
+        if end > floor, !isMarker, [UInt8(ascii: "-"), UInt8(ascii: ":"), UInt8(ascii: "?")].contains(octets[end - 1]) {
             return mark(at: end)
         }
         return mark(ofTokenFrom: octet)
@@ -90,6 +102,16 @@ extension Parser.Source {
         }
         let end = mark(at: octets.count)
         return end.column == 1 ? end : Mark(line: end.line + 1, column: 1)
+    }
+
+    func isAfterProperty(_ octet: Int, before error: YamlError) -> Bool {
+        guard octet > 0, let token = property(before: octet, after: 0) else { return false }
+        if Self.isSeparator(octets[octet - 1]) {
+            if case .parser(nil, "did not find expected <document start>", _, _) = error { return true }
+            return false
+        }
+        return octets[token.lowerBound] == UInt8(ascii: "&") && token.count > 1 && octet < octets.count
+            && [UInt8(ascii: ","), UInt8(ascii: "]"), UInt8(ascii: "}")].contains(octets[octet])
     }
 
     private func property(before end: Int, after floor: Int) -> Range<Int>? {
@@ -112,7 +134,7 @@ extension Parser.Source {
         }
         var start = end
         while start > floor, !Self.isSeparator(octets[start - 1]) { start -= 1 }
-        while start < end, Self.isOpening(octets[start]) { start += 1 }
+        while start < end, Self.isIndicator(octets[start]) { start += 1 }
         guard start < end, octets[start] == UInt8(ascii: "&") || octets[start] == UInt8(ascii: "!") else { return nil }
         return start..<end
     }
@@ -139,13 +161,13 @@ extension Parser.Source {
 
     static func isSeparator(_ octet: UInt8) -> Bool { isBreak(octet) || isBlank(octet) }
 
-    private static func isOpening(_ octet: UInt8) -> Bool {
-        octet == UInt8(ascii: "[") || octet == UInt8(ascii: "{") || octet == UInt8(ascii: ",")
+    private static func isIndicator(_ octet: UInt8) -> Bool {
+        [UInt8(ascii: "["), UInt8(ascii: "{"), UInt8(ascii: ","), UInt8(ascii: "]"), UInt8(ascii: "}"), UInt8(ascii: ":")].contains(octet)
     }
 }
 
 extension Parser.Source {
-    func divided(_ events: [Event]) -> ([Event], YamlError)? {
+    func divided(_ events: [Event]) -> ([Event], Int?)? {
         guard events.count == 3, case .scalar(let content, let anchor, let tag, let style, let position) = events[1],
             style == .literal || style == .folded, !content.isEmpty
         else { return nil }
@@ -163,13 +185,13 @@ extension Parser.Source {
         let kept = header.contains(UInt8(ascii: "+")) ? String(repeating: "\n", count: breaks - 1) : ""
         var events = events
         events[1] = .scalar(content: kept, anchor: anchor, tag: tag, style: style, mark: position)
-        let error = YamlError.parser(
-            context: nil,
-            problem: "did not find expected <document start>",
-            mark(at: index),
-            yaml: yaml
-        )
-        return (events, error)
+        while index < octets.count, octets[index] == UInt8(ascii: "#") {
+            while index < octets.count, !Self.isBreak(octets[index]) { index += 1 }
+            while index < octets.count, Self.isSeparator(octets[index]) { index += 1 }
+        }
+        let isMarked = ["---", "..."].contains { octets[index...].starts(with: $0.utf8) }
+        let end = index == octets.count || isMarked && (index + 3 == octets.count || Self.isSeparator(octets[index + 3]))
+        return (events, end ? nil : index)
     }
 }
 

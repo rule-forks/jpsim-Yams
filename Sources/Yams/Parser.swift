@@ -213,28 +213,77 @@ extension Parser {
         case .success(let events?):
             root = events.dropFirst().first
             if let (first, rest) = source.divided(events) {
-                trailing = rest
+                if let rest {
+                    if let next = nextError(at: rest, after: root) { throw next }
+                    trailing = source.documentError(at: rest)
+                }
                 return first
             }
+            ahead = next()
+            guard case .failure(.trailingContent(let position)) = ahead else { return events }
             if root?.isBlockCollection == true {
-                ahead = next()
-                if case .failure(.trailingContent(let position)) = ahead {
+                guard source.isOutside(position.octet, of: root) else {
                     try loadNode(from: events)
                     throw source.yamlError(from: .trailingContent(position), after: [], root: root)
                 }
+                (ahead, trailing) = (nil, source.documentError(at: position.octet))
             }
+            if let next = nextError(at: position.octet, after: root) { throw next }
             return events
 
         case .failure(let error):
             let events = documents.unfinished
             let yamlError = source.yamlError(from: error, after: events, root: root)
+            if let octet = error.octet, source.isAfterProperty(octet, before: yamlError),
+                let events = eventsWithProperty(before: octet, in: events)
+            {
+                if let next = nextError(at: octet, after: events.first(where: \.isNode)) { throw next }
+                trailing = source.documentError(at: octet)
+                return events
+            }
             if source.isFinished(events, before: yamlError) {
+                if let octet = error.octet, let next = nextError(at: octet, after: events.first(where: \.isNode)) { throw next }
                 trailing = yamlError
                 return events
             }
             try loadNode(from: events)
             throw yamlError
         }
+    }
+
+    private func eventsWithProperty(before octet: Int, in events: [Event]) -> [Event]? {
+        guard !events.contains(where: { $0.isNode && $0.start < octet }) else { return nil }
+        let text = String(decoding: source.octets[..<octet], as: UTF8.self)
+        var last: [Event]?
+        do throws(YAML.Parse.Error) {
+            var documents = try YAML.Parse.Documents(text, limits: Self.limits, options: Self.options)
+            while let next = try documents.next() { last = next }
+        } catch {
+            return nil
+        }
+        guard let last, case .scalar(content: "", _, _, _, _) = last.first(where: \.isNode) else { return nil }
+        return last
+    }
+
+    private func nextError(at octet: Int, after root: Event?) -> YamlError? {
+        let rest = source.rest(from: octet)
+        let events: [Event]
+        do throws(YAML.Parse.Error) {
+            var documents = try YAML.Parse.Documents(rest.text, limits: Self.limits, options: Self.options)
+            switch Result(catching: { () throws(YAML.Parse.Error) in try documents.next() }) {
+            case .success(let found): events = found ?? []
+
+            case .failure(let error):
+                events = documents.unfinished
+                if !events.contains(where: \.isNode), case .scanner = rest.source.yamlError(from: error, after: events, root: nil) {
+                    return rest.source.yamlError(from: error, after: events, root: nil)
+                }
+            }
+        } catch {
+            return rest.source.yamlError(from: error, after: [], root: nil)
+        }
+        guard let root, let first = events.first(where: \.isNode) else { return nil }
+        return source.keyError(of: root, before: first, at: octet)
     }
 
     fileprivate func nextDocumentMark() throws -> Mark? {
@@ -281,7 +330,7 @@ extension Parser {
                 node = .scalar(
                     .init(
                         content,
-                        self.tag(tag.name),
+                        self.tag(start.isNonSpecific ? Tag.Name.nonSpecific.rawValue : tag.name),
                         Node.Scalar.Style(style),
                         start.mark ?? Mark(position),
                         anchor
