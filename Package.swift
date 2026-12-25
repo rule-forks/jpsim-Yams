@@ -19,11 +19,13 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/ordinal", branch: "main"),
         .package(url: "https://github.com/rule-codes/text", branch: "main"),
         .package(url: "https://github.com/rule-codes/yaml", branch: "main"),
+        .package(url: "https://github.com/rule-codes/product", branch: "main", traits: ["Macro"]),
     ],
     targets: [
         .target(
             name: "Yams",
             dependencies: [
+                .product(name: "Product Macro", package: "product"),
                 .product(name: "Lexer", package: "lexer"),
                 .product(name: "Ordinal", package: "ordinal"),
                 .product(name: "Text", package: "text"),
