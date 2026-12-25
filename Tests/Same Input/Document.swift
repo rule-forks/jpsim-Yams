@@ -19,8 +19,12 @@ struct Document {
         text = writer.stream()
         random = writer.random
         let breaks = random.number(0...19)
-        if breaks == 0 { text = text.replacingOccurrences(of: "\n", with: "\r\n") }
-        if breaks == 1 { text = text.replacingOccurrences(of: "\n", with: "\r") }
+        if breaks < 2 {
+            let lineBreak: [Unicode.Scalar] = breaks == 0 ? ["\r", "\n"] : ["\r"]
+            var changed = String.UnicodeScalarView()
+            for scalar in text.unicodeScalars { changed.append(contentsOf: scalar == "\n" ? lineBreak : [scalar]) }
+            text = String(changed)
+        }
         if random.chance(40) {
             for _ in 0..<random.pick([1, 1, 1, 2, 3]) { text = Self.broken(text, &random) }
         }
